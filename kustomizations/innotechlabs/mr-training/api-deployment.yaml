@@ -23,7 +23,7 @@ spec:
         vault.hashicorp.com/agent-inject-template-environment.env: |
           {{- with secret "secret/data/innotechlabs/mr-training" -}}
           {{- range $key, $value := .Data.data }}
-          export {{ $key }}={{ printf "%q" $value }}
+          {{ $key }}={{ printf "%q" $value }}
           {{- end }}
           {{- end }}
     spec:
@@ -33,14 +33,12 @@ spec:
       - name: mr-training-api
         image: ghcr.io/innotechlabs01/mr-training-api:qa
         imagePullPolicy: Always
-        command:
-        - /bin/sh
-        - -c
-        - set -a && . /vault/secrets/environment.env && set +a && exec ./server
         ports:
         - name: http
           containerPort: 8080
         env:
+        - name: ENV_FILE
+          value: /vault/secrets/environment.env
         - name: APP_ENV
           value: "qa"
         - name: APP_PORT
