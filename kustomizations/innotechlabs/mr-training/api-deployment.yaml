@@ -1,0 +1,87 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mr-training-api
+  namespace: innotechlabs
+  labels:
+    app.kubernetes.io/name: mr-training-api
+    app.kubernetes.io/part-of: mr-training
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mr-training-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mr-training-api
+        app.kubernetes.io/part-of: mr-training
+      annotations:
+        vault.hashicorp.com/agent-inject: "true"
+        vault.hashicorp.com/role: "vault"
+        vault.hashicorp.com/agent-inject-secret-environment.env: "secret/data/innotechlabs/mr-training"
+        vault.hashicorp.com/agent-inject-template-environment.env: |
+          {{- with secret "secret/data/innotechlabs/mr-training" -}}
+          {{- range $key, $value := .Data.data }}
+          export {{ $key }}={{ printf "%q" $value }}
+          {{- end }}
+          {{- end }}
+    spec:
+      serviceAccountName: innotechlabs
+      enableServiceLinks: false
+      containers:
+      - name: mr-training-api
+        image: ghcr.io/innotechlabs01/mr-training-api:qa
+        imagePullPolicy: Always
+        command:
+        - /bin/sh
+        - -c
+        - set -a && . /vault/secrets/environment.env && set +a && exec ./server
+        ports:
+        - name: http
+          containerPort: 8080
+        env:
+        - name: APP_ENV
+          value: "qa"
+        - name: APP_PORT
+          value: "8080"
+        - name: APP_NAME
+          value: "mr-training-api"
+        - name: EMBEDDED_WORKER
+          value: "true"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: 10
+          periodSeconds: 30
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          failureThreshold: 3
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false
+          capabilities:
+            drop:
+            - ALL
+      nodeSelector:
+        kubernetes.io/hostname: catimore
+      securityContext:
+        fsGroup: 1000
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
